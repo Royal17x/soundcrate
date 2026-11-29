@@ -10,6 +10,11 @@ function Get-VerifiedAsset($Url, $Path, $SHA256) {
     }
 }
 
+function Copy-VerifiedTool($Source, $Target) {
+    if ((Test-Path -LiteralPath $Target) -and (Get-FileHash -LiteralPath $Source).Hash -eq (Get-FileHash -LiteralPath $Target).Hash) { return }
+    Copy-Item -LiteralPath $Source -Destination $Target -Force
+}
+
 $cache = New-Item -ItemType Directory -Force '.local/release-cache'
 $dest = New-Item -ItemType Directory -Force $Destination
 $yt = Join-Path $cache.FullName 'yt-dlp.exe'
@@ -23,10 +28,10 @@ $encoder = Get-ChildItem -LiteralPath $expanded -Recurse -File -Filter 'ffmpeg.e
 if (!$encoder) { throw 'FFmpeg executable is missing from the pinned archive' }
 foreach ($entry in Get-ChildItem -LiteralPath $encoder.DirectoryName -File) {
     if ($entry.Name -in @('ffmpeg.exe','ffprobe.exe') -or $entry.Extension -eq '.dll') {
-        Copy-Item -LiteralPath $entry.FullName -Destination $dest.FullName -Force
+        Copy-VerifiedTool $entry.FullName (Join-Path $dest.FullName $entry.Name)
     }
 }
-Copy-Item -LiteralPath $yt -Destination $dest.FullName -Force
+Copy-VerifiedTool $yt (Join-Path $dest.FullName 'yt-dlp.exe')
 Copy-Item -LiteralPath (Join-Path $encoder.Directory.Parent.FullName 'LICENSE.txt') -Destination (Join-Path $dest.FullName 'FFmpeg-LICENSE.txt') -Force
 $license = Join-Path $cache.FullName 'yt-dlp-LICENSE.txt'
 Invoke-WebRequest -UseBasicParsing 'https://raw.githubusercontent.com/yt-dlp/yt-dlp/2026.11.23/LICENSE' -OutFile $license

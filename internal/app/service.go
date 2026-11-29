@@ -476,17 +476,6 @@ func (s *Service) gtaState(ctx context.Context, settings model.Settings) (model.
 	}
 	target := settings.GTATargetDir
 	profile := settings.GTAProfile
-	if target == "" {
-		for _, p := range profiles {
-			if p.Exists {
-				target = p.Path
-				if profile == "" {
-					profile = p.ID
-				}
-				break
-			}
-		}
-	}
 	state := model.GTAState{
 		Profiles:     profiles,
 		SelectedID:   profile,
