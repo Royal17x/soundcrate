@@ -1,0 +1,6 @@
+# Сторонние компоненты SoundCrate
+
+- **yt-dlp 2026.11.23.** Исходники и бинарник версии опубликованы в [релизе yt-dlp](https://github.com/yt-dlp/yt-dlp/releases/tag/2026.11.23). Исходный проект распространяется под Unlicense. Готовый Windows-файл включает компоненты с собственными условиями. См. [лицензии бинарников](https://github.com/yt-dlp/yt-dlp/blob/2026.11.23/README.md#license) и [исходники PyInstaller](https://github.com/pyinstaller/pyinstaller).
+- **FFmpeg и ffprobe.** Отдельные программы и динамические библиотеки из [LGPL shared сборки BtbN](https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/tag/autobuild-2026-11-29-12-41). [Исходники FFmpeg на соответствующем коммите](https://github.com/FFmpeg/FFmpeg/tree/8524289d26) и [рецепты сборки библиотек](https://github.com/FFmpeg-Builds/FFmpeg-Builds/tree/autobuild-2026-11-29-12-41). Дистрибутив включает текст лицензии из оригинального архива. Отдельные библиотеки можно заменить совместимыми сборками.
+- **Microsoft Edge WebView2.** Установщик при необходимости запускает официальный загрузчик Microsoft. [Условия распространения](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution).
+- Лицензии программных зависимостей доступны через закреплённые версии в go.mod и frontend/package-lock.json.

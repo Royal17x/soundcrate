@@ -1,0 +1,11 @@
+[Desktop Entry]
+Version=1.0
+Name=My Product
+Comment=A SoundCrate application
+# The Exec line includes %u to pass the URL to the application
+Exec=/usr/local/bin/soundcrate.exe %u
+Terminal=false
+Type=Application
+Icon=soundcrate.exe
+Categories=Utility;
+StartupWMClass=soundcrate.exe
