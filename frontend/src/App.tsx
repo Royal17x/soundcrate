@@ -366,7 +366,7 @@ function App() {
                       <p>
                         {result.playlist
                           ? result.playlist.author +
-                            ' · Доступно ' +
+                            ' · В списке ' +
                             available.length +
                             ' из ' +
                             entries.length

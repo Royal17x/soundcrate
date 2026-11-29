@@ -26,7 +26,7 @@ import (
 )
 
 // Version is the application version shown in the UI and diagnostics.
-const Version = "1.0.0"
+const Version = "1.0.1"
 
 // Service is registered with Wails as a bound service.
 type Service struct {
@@ -513,8 +513,7 @@ func validateTrack(t model.Track) error {
 	}
 	switch t.Provider {
 	case model.ProviderSoundCloud:
-		u, err := url.Parse(t.Canonical)
-		if err != nil || u.Scheme != "https" || !source.IsSoundCloudHost(u.Hostname()) || u.User != nil || u.Port() != "" {
+		if !source.IsSoundCloudTrackURL(t.Canonical, t.SourceID) {
 			return errors.New("некорректная ссылка SoundCloud")
 		}
 	case model.ProviderDirect:

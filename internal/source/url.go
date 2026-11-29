@@ -41,6 +41,22 @@ func IsSoundCloudHost(host string) bool {
 	return soundcloudHosts[strings.ToLower(host)]
 }
 
+// IsSoundCloudTrackURL accepts web track links and the ID-bound track endpoint
+// returned by yt-dlp for playlist entries without a public permalink.
+func IsSoundCloudTrackURL(raw, sourceID string) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.User != nil || u.Port() != "" || u.RawQuery != "" || u.Fragment != "" {
+		return false
+	}
+	if IsSoundCloudHost(u.Hostname()) {
+		parts := splitPath(u.EscapedPath())
+		return len(parts) == 2 && parts[0] != "sets"
+	}
+	return strings.EqualFold(u.Hostname(), "api-v2.soundcloud.com") &&
+		sourceID != "" && strings.Trim(sourceID, "0123456789") == "" &&
+		u.EscapedPath() == "/tracks/"+sourceID
+}
+
 // ParseLink validates a pasted link. SoundCloud short links are resolved with
 // a bounded redirect chain and re-validated; everything else must be a public
 // HTTPS URL and is treated as a direct audio link.

@@ -346,11 +346,23 @@ func (e *Engine) execute(ctx context.Context, job model.Job) (model.LibraryItem,
 	if ext == "" {
 		ext = ".bin"
 	}
-	artist := job.Artist
+	title, artist := job.Title, job.Artist
+	if job.Provider == model.ProviderSoundCloud {
+		for key, value := range info.Tags {
+			if value = strings.TrimSpace(value); value == "" {
+				continue
+			}
+			switch strings.ToLower(key) {
+			case "title":
+				title = value
+			case "artist":
+				artist = value
+			}
+		}
+	}
 	if artist == "" {
 		artist = "Неизвестный исполнитель"
 	}
-	title := job.Title
 	if title == "" {
 		title = "Без названия"
 	}

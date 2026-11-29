@@ -19,14 +19,13 @@ import (
 type SoundCloud struct {
 	YTDLP     string
 	FFmpegDir string
-	// Timeout bounds a single metadata extraction. Large playlists need more
-	// time because yt-dlp resolves each entry to report real titles.
+	// Timeout bounds a single metadata request.
 	Timeout time.Duration
 }
 
 // NewSoundCloud builds an adapter for the given yt-dlp path.
 func NewSoundCloud(ytdlp, ffmpegDir string) *SoundCloud {
-	return &SoundCloud{YTDLP: ytdlp, FFmpegDir: ffmpegDir, Timeout: 20 * time.Minute}
+	return &SoundCloud{YTDLP: ytdlp, FFmpegDir: ffmpegDir, Timeout: 45 * time.Second}
 }
 
 type ytdlpInfo struct {
@@ -74,6 +73,14 @@ type ytdlpThumb struct {
 
 // Analyze expands a SoundCloud link into a track or a full playlist.
 func (s *SoundCloud) Analyze(ctx context.Context, link Link) (model.Analysis, error) {
+	if link.Kind == LinkPlaylist && strings.Contains(link.Canonical, "/sets/") {
+		if info, err := fetchPublicPlaylist(ctx, link.Canonical); err == nil {
+			return model.Analysis{
+				Kind: model.KindPlaylist, URL: link.Canonical, Note: link.Note,
+				SourceLabel: "SoundCloud", Playlist: buildPlaylist(&info, link),
+			}, nil
+		}
+	}
 	if s.YTDLP == "" {
 		return model.Analysis{}, errors.New("yt-dlp не найден: проверьте диагностику инструментов")
 	}
@@ -91,7 +98,7 @@ func (s *SoundCloud) Analyze(ctx context.Context, link Link) (model.Analysis, er
 	if link.Kind == LinkTrack {
 		args = append(args, "--no-playlist")
 	} else {
-		args = append(args, "--ignore-errors")
+		args = append(args, "--flat-playlist")
 	}
 	if s.FFmpegDir != "" {
 		args = append(args, "--ffmpeg-location", s.FFmpegDir)
@@ -100,7 +107,7 @@ func (s *SoundCloud) Analyze(ctx context.Context, link Link) (model.Analysis, er
 
 	timeout := s.Timeout
 	if timeout <= 0 {
-		timeout = 20 * time.Minute
+		timeout = 45 * time.Second
 	}
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -120,9 +127,12 @@ func (s *SoundCloud) Analyze(ctx context.Context, link Link) (model.Analysis, er
 		if ctx.Err() != nil {
 			return model.Analysis{}, ctx.Err()
 		}
-		return model.Analysis{}, fmt.Errorf("%s", humanYTDLPError(stderr.String(), err))
+		return model.Analysis{}, errors.New(humanYTDLPError(stderr.String(), err))
 	}
 	var info ytdlpInfo
+	if stdout.buf.Len() == 0 && strings.TrimSpace(stderr.String()) != "" {
+		return model.Analysis{}, errors.New(humanYTDLPError(stderr.String(), errors.New("пустой ответ SoundCloud")))
+	}
 	if err := json.Unmarshal(stdout.Bytes(), &info); err != nil {
 		return model.Analysis{}, fmt.Errorf("источник вернул неожиданный ответ. Обновите yt-dlp в настройках (%v)", err)
 	}
@@ -195,8 +205,9 @@ func buildPlaylist(info *ytdlpInfo, link Link) *model.Playlist {
 		Author:     strings.TrimSpace(firstNonEmpty(info.Uploader, info.Channel, info.Creator)),
 		ArtworkURL: firstNonEmpty(info.Thumbnail, bestThumb(info.Thumbnails)),
 		Count:      len(info.Entries),
+		Entries:    make([]model.PlaylistEntry, 0, len(info.Entries)),
 	}
-	unavailable := 0
+	unavailable, pending := 0, 0
 	for i, e := range info.Entries {
 		entry := model.PlaylistEntry{Position: i + 1}
 		entry.Track.Provider = model.ProviderSoundCloud
@@ -206,9 +217,12 @@ func buildPlaylist(info *ytdlpInfo, link Link) *model.Playlist {
 		entry.Track.SourceID = strings.TrimSpace(e.ID)
 		entry.Track.Artist = strings.TrimSpace(firstNonEmpty(e.Uploader, e.Channel))
 		entry.Track.DurationMs = secondsToMs(e.Duration)
-		canonical := stripQuery(firstNonEmpty(e.WebpageURL, e.URL))
-		if canonical != "" && soundcloudHosts[strings.ToLower(hostOf(canonical))] {
-			entry.Track.Canonical = canonical
+		for _, raw := range []string{e.WebpageURL, e.URL} {
+			canonical := stripQuery(raw)
+			if IsSoundCloudTrackURL(canonical, entry.Track.SourceID) {
+				entry.Track.Canonical = canonical
+				break
+			}
 		}
 		if entry.Track.SourceID == "" && entry.Track.Canonical != "" {
 			// yt-dlp did not expose the numeric ID, but the canonical URL is
@@ -222,15 +236,13 @@ func buildPlaylist(info *ytdlpInfo, link Link) *model.Playlist {
 			entry.Available = false
 			entry.Reason = "Источник не вернул данные об этой позиции"
 			entry.Track.ID = ""
-		case entry.Track.Title == "":
-			entry.Available = false
-			entry.Reason = "Позиция недоступна или скрыта источником"
-			entry.Track.ID = ""
 		case entry.Track.Canonical == "":
 			entry.Reason = "Источник не вернул публичную ссылку на трек"
 		case strings.EqualFold(e.Availability, "private"):
 			entry.Available = false
 			entry.Reason = "Приватная запись"
+		case strings.EqualFold(e.Availability, "unavailable"):
+			entry.Reason = "Запись ограничена источником"
 		case strings.EqualFold(e.Availability, "premium_only"):
 			entry.Available = false
 			entry.Reason = "Доступно только по подписке источника"
@@ -239,9 +251,12 @@ func buildPlaylist(info *ytdlpInfo, link Link) *model.Playlist {
 		}
 		if !entry.Available {
 			unavailable++
-			if entry.Track.Title == "" {
-				entry.Track.Title = fmt.Sprintf("Позиция %d", i+1)
-			}
+		}
+		if entry.Track.Title == "" {
+			entry.Track.Title = previewTrackTitle(entry.Track.Canonical, entry.Position)
+		}
+		if entry.Available && (e.Type == "url" || e.Type == "url_transparent") {
+			pending++
 		}
 		p.Entries = append(p.Entries, entry)
 	}
@@ -251,6 +266,9 @@ func buildPlaylist(info *ytdlpInfo, link Link) *model.Playlist {
 	} else {
 		p.Complete = true
 	}
+	if pending > 0 {
+		p.Note = strings.TrimSpace(p.Note + " SoundCloud уточнит названия и доступность отдельных треков при скачивании.")
+	}
 	if unavailable > 0 {
 		if p.Note != "" {
 			p.Note += " "
@@ -258,6 +276,16 @@ func buildPlaylist(info *ytdlpInfo, link Link) *model.Playlist {
 		p.Note += fmt.Sprintf("Недоступных позиций: %d — они показаны отдельно и не будут скачаны.", unavailable)
 	}
 	return p
+}
+
+func previewTrackTitle(raw string, position int) string {
+	if raw != "" && IsSoundCloudHost(hostOf(raw)) {
+		slug := raw[strings.LastIndexByte(raw, '/')+1:]
+		if title := strings.TrimSpace(strings.ReplaceAll(slug, "-", " ")); title != "" {
+			return title
+		}
+	}
+	return fmt.Sprintf("Трек %d", position)
 }
 
 func secondsToMs(seconds float64) int64 {
