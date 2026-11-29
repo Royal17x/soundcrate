@@ -8,6 +8,7 @@
 # Dependencies and outputs
 node_modules/
 frontend/dist/
+frontend/bindings/
 dist/
 bin/
 build/bin/
@@ -15,12 +16,16 @@ build/installer-output/
 coverage/
 *.test
 *.out
+*.syso
 
 # Runtime data and downloaded tools
 .local/
+.task/
+/tools/
+/build/windows/nsis/MicrosoftEdgeWebview2Setup.exe
 tools/bin/
-downloads/
-library/
+/downloads/
+/library/
 *.db
 *.db-shm
 *.db-wal
