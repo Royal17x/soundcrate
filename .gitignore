@@ -1,0 +1,43 @@
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Dependencies and outputs
+node_modules/
+frontend/dist/
+dist/
+bin/
+build/bin/
+build/installer-output/
+coverage/
+*.test
+*.out
+
+# Runtime data and downloaded tools
+.local/
+tools/bin/
+downloads/
+library/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.log
+*.part
+*.mp3
+*.m4a
+*.aac
+*.flac
+*.wav
+*.ogg
+*.opus
+
+# Local settings
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
